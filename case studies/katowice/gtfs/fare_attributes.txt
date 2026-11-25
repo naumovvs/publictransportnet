@@ -1,0 +1,9 @@
+fare_id,price,currency_type,payment_method,transfers,agency_id,transfer_duration
+120minutE,6.60,PLN,0,,1,7200
+120minutGrupowyE,12.80,PLN,0,,1,7200
+120minutGrupowyPap,13.80,PLN,1,,1,7200
+120minutPap,7.00,PLN,1,,1,7200
+20minutE,4.20,PLN,0,,1,1200
+20minutPap,4.60,PLN,1,,1,1200
+40minutE,5.20,PLN,0,,1,2400
+40minutPap,5.60,PLN,1,,1,2400

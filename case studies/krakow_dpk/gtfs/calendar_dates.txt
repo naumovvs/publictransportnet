@@ -1,0 +1,7 @@
+service_id,date,exception_type
+service_5,20260604,2
+service_4,20260501,2
+service_3,20260406,1
+service_3,20260501,1
+service_3,20260604,1
+service_1,20260406,2

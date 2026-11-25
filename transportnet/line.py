@@ -12,7 +12,13 @@ class Line:
             raise Exception("Line should contain at least 2 nodes.")
         for code in codes:
             if net.contains_node(code):
-                self.nodes.append(self.net.get_node(code))
+                ##stop marking 
+                node = self.net.get_node(code)
+                node.is_stop = True
+                self.nodes.append(node)
+                
+                if node not in self.net.stops:
+                    self.net.stops.append(node)
             else:
                 raise Exception("No such a node in the net: ", code)
         for idx in range(len(self.nodes) - 1):
@@ -36,6 +42,10 @@ class Line:
             self.end_stops = [self.net.get_node(end_codes[0]), self.net.get_node(end_codes[-1])]
         # mean velocity of vehicles at the line [km/h]
         self.velocity = 25
+        # dijsktra re-routing list
+        self.dijkstra_nodes = []
+        ###name of the line
+        self.name = ''
 
     def __str__(self):
         res = 'Line: '
@@ -96,17 +106,25 @@ class Line:
             Returns the sequence of nodes passed by vehicles during the simulation period
         """
         nds = []
-        nds.extend(self.nodes[:-1])
+        diff = False
+
+        if not self.same_back_direction and self.nodes[0] != self.nodes[-1]:
+            diff = True
+            
         for _ in range(self.turns_number - 1):
             if self.same_back_direction:
                 nds.extend(self.nodes_reversed)
                 nds.extend(self.nodes[1:-1])
             else:
-                nds.extend(self.nodes[:-1])
+                if diff:
+                    nds.extend(self.nodes)
+                else:
+                    nds.extend(self.nodes[:-1])
         if self.same_back_direction:
             nds.extend(self.nodes_reversed)
         else:
-            nds.append(self.nodes[-1])
+            if not diff:
+                nds.append(self.nodes[-1])
         self.nodes_sequence = nds
 
     def define_schedule(self):
@@ -130,7 +148,8 @@ class Line:
                 if self.nodes_sequence[idx - 1] in self.end_stops:
                     st += self.end_stop_duration
                 else:
-                    st += self.intermediate_stop_duration
+                    if self.nodes_sequence[idx -1] not in self.dijkstra_nodes:
+                        st += self.intermediate_stop_duration
                 # print(f'processing link {self.nodes_sequence[idx - 1].code}-{self.nodes_sequence[idx].code}')
                 lnk = self.net.get_link(self.nodes_sequence[idx - 1],
                                         self.nodes_sequence[idx])

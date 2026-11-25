@@ -12,6 +12,9 @@ class Link:
         self.capacity = 0
         self.load = 0
 
+        #lines served by this link
+        self.lines = set()
+
     def __str__(self):
         return f'({self.out_node.code}-{self.in_node.code})'
 

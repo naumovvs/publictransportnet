@@ -61,8 +61,11 @@ class Vehicle:
             stops.append(next_stop)
             while next_stop not in self.line.end_stops:
                 pos += 1
-                next_stop = self.schedule[pos][1]
-                stops.append(next_stop)
+                if pos < self.moves_number:
+                    next_stop = self.schedule[pos][1]
+                    stops.append(next_stop)
+                else:
+                    return stops
         return stops
 
     def set_passengers(self):

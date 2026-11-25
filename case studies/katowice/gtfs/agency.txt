@@ -1,0 +1,2 @@
+agency_id,agency_name,agency_url,agency_timezone,agency_phone,agency_lang,agency_fare_url,agency_email
+1,"ZTM – Zarząd Transportu Metropolitalnego","https://www.metropoliaztm.pl/","Europe/Warsaw","800163030","pl","https://transportgzm.pl/","kancelaria@metropoliaztm.pl"

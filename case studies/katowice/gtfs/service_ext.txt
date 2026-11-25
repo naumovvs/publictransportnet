@@ -1,0 +1,2 @@
+service_id,name
+1,"dni robocze szkolne - dni zajęć szkolnych zgodnie z kalendarzem MEN"

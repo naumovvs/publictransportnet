@@ -79,7 +79,7 @@ class Passenger:
     
     @property
     def service_finished(self):
-        return self.m_disembarkation[-1] > self.m_appearance
+        return self.m_disembarkation[-1] > self.m_boarding[-1] # self.m_appearance
 
     def reset(self):
         self.m_boarding = [0 for _ in range(self.transits_number + 1)]

@@ -1,0 +1,5 @@
+﻿service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date
+1622_PO,0,0,0,0,0,0,0,20260606,20270131
+1622_SO,0,0,0,0,0,0,0,20260606,20270131
+1622_SW,0,0,0,0,0,0,0,20260606,20270131
+1623_PO,0,0,0,0,0,0,0,20260606,20270131

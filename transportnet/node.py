@@ -26,6 +26,9 @@ class Node:
         self.pass_out = []
         self.pass_in = []
 
+        #is stop?
+        self.is_stop = False
+
     def reset(self):
         self.pass_out = []
         self.pass_in = []
