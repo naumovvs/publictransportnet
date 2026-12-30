@@ -1,177 +1,300 @@
+import math
+
+
 class Line:
     """
         Public transport line
     """
 
-    def __init__(self, net, codes, end_codes=[]):
+    def __init__(self, net, codes, end_codes=None):
         # route configuration
         self.net = net
         self.nodes = []
-        # checking the route correctness
+
         if len(codes) < 2:
-            raise Exception("Line should contain at least 2 nodes.")
+            raise ValueError("Line should contain at least 2 nodes.")
+
+        existing_stops = set(self.net.stops)
         for code in codes:
             if net.contains_node(code):
-                ##stop marking 
-                node = self.net.get_node(code)
-                node.is_stop = True
-                self.nodes.append(node)
-                
-                if node not in self.net.stops:
-                    self.net.stops.append(node)
+                nd = self.net.get_node(code)
+                nd.is_stop = True
+                self.nodes.append(nd)
+                if nd not in existing_stops:
+                    self.net.stops.append(nd)
+                    existing_stops.add(nd)
             else:
-                raise Exception("No such a node in the net: ", code)
+                raise ValueError(f"No such node in the net: {code}")
+
         for idx in range(len(self.nodes) - 1):
             out_node = self.nodes[idx]
             in_node = self.nodes[idx + 1]
             if not net.contains_link(out_node, in_node):
-                raise Exception("No such a link in the net: ",
-                                str(out_node.code) + " - " + str(in_node.code))
-        # collection of vehicles operating at the line
+                raise ValueError(
+                    f"No such link in the net: {out_node.code} - {in_node.code}"
+                )
+
+        # collection of vehicles operating on the line
         self.vehicles = []
         # schedule parameters [min]
         self.nodes_sequence = []
-        self.same_back_direction = True # the same trace in back direction
+        self.same_back_direction = True  # True: self.nodes is one-way, vehicle returns along reverse path
         self.schedule_shift = 0
         self.end_stop_duration = 5
         self.intermediate_stop_duration = 1
-        self.end_stops = []
-        if len(end_codes) < 2:
+
+        if end_codes is None or len(end_codes) < 2:
             self.end_stops = [self.nodes[0], self.nodes[-1]]
         else:
-            self.end_stops = [self.net.get_node(end_codes[0]), self.net.get_node(end_codes[-1])]
-        # mean velocity of vehicles at the line [km/h]
+            first_end = self.net.get_node(end_codes[0])
+            last_end = self.net.get_node(end_codes[-1])
+            if first_end is None or last_end is None:
+                raise ValueError(f"Invalid end_codes for line: {end_codes}")
+            self.end_stops = [first_end, last_end]
+
+        # mean velocity of vehicles on the line [km/h]
         self.velocity = 25
-        # dijsktra re-routing list
+        # non-stop OSM nodes inserted during Dijkstra dynamic rerouting
         self.dijkstra_nodes = []
-        ###name of the line
+        # name of the line
         self.name = ''
 
     def __str__(self):
-        res = 'Line: '
-        for nd in self.nodes:
-            res += str(nd.code) + ' '
-        return res[:-1]
+        return 'Line: ' + ' '.join(str(nd.code) for nd in self.nodes)
+
+    @staticmethod
+    def _collapse_consecutive(seq):
+        """
+            Collapses consecutive identical Node references (zero-length self-hops
+            when adjacent GTFS stops project to the same OSM node).
+        """
+        if not seq:
+            return []
+        collapsed = [seq[0]]
+        for nd in seq[1:]:
+            if nd is not collapsed[-1]:
+                collapsed.append(nd)
+        if len(collapsed) < 2 and len(seq) >= 2:
+            return [seq[0], seq[-1]]
+        return collapsed
+
+    def _has_closing_link(self):
+        if len(self.nodes) < 2:
+            return False
+        lnk = self.net.get_link(self.nodes[-1], self.nodes[0])
+        return lnk is not None and math.isfinite(lnk.weight)
+
+    def _build_cycle_walk(self):
+        """
+            Constructs the ordered node walk for one full operational cycle.
+            For looping services, walk[0] is walk[-1].
+        """
+        if len(self.nodes) < 2:
+            return list(self.nodes)
+
+        base = self._collapse_consecutive(self.nodes)
+        if len(base) < 2:
+            return base
+
+        if self.same_back_direction:
+            # Outbound base[0 -> -1] followed by inbound base[-2 -> 0]
+            walk = base + list(reversed(base[:-1]))
+            return self._collapse_consecutive(walk)
+
+        # same_back_direction == False: self.nodes already encodes the two-way trace
+        if base[0] is not base[-1] and self._has_closing_link():
+            walk = base + [base[0]]
+            return self._collapse_consecutive(walk)
+
+        return base
+
+    def _get_step_weight(self, out_node, in_node):
+        """
+            Returns link weight [km] between out_node and in_node.
+            Falls back to the reverse link weight only if reverse links have not yet
+            been added during incremental same_back_direction line construction.
+        """
+        if out_node is in_node:
+            return 0.0
+        lnk = self.net.get_link(out_node, in_node)
+        if lnk is not None:
+            return lnk.weight
+        if self.same_back_direction:
+            rev_lnk = self.net.get_link(in_node, out_node)
+            if rev_lnk is not None:
+                return rev_lnk.weight
+        return float('inf')
 
     @property
     def line_length(self):
         """
-            Returns the line length in both directions [km]
+            Returns the total physical length of one full operational cycle [km]
         """
-        length = 0
-        for idx in range(len(self.nodes) - 1):
-            out_node = self.nodes[idx]
-            in_node = self.nodes[idx + 1]
-            length += self.net.get_link(out_node, in_node).weight
+        walk = self._build_cycle_walk()
+        length = 0.0
+        for idx in range(len(walk) - 1):
+            length += self._get_step_weight(walk[idx], walk[idx + 1])
         return length
 
     @property
     def trace_string(self):
-        """" Returns the line trace as a sequence of nodes: a string containing the codes of the nodes """
-        t_str = str(self.nodes[0].code) + " - "
-        if len(self.nodes) > 2:
-            for idx in range(1, len(self.nodes) - 1):
-                t_str += str(self.nodes[idx].code) + " - "
-        t_str += str(self.nodes[-1].code)
-        return t_str
+        """
+            Returns the line trace as a string containing the codes of its nodes
+        """
+        return ' - '.join(str(nd.code) for nd in self.nodes)
 
     @property
     def turnaround_time(self):
         """
-            Returns the line turnaround duration [min]
+            Returns the full cycle turnaround duration [min], consistent with define_schedule()
         """
-        return 60 * self.line_length / self.velocity + \
-               self.intermediate_stop_duration * (len(self.nodes) - 2) + \
-               2 * self.end_stop_duration
+        if self.velocity <= 0:
+            raise ValueError("Line velocity must be positive.")
+
+        walk = self._build_cycle_walk()
+        if len(walk) < 2:
+            return 0.0
+
+        drive_time = 60.0 * self.line_length / self.velocity
+
+        end_stops_set = set(self.end_stops)
+        detour_set = set(self.dijkstra_nodes) - end_stops_set
+
+        # If walk is a closed cycle (walk[0] is walk[-1]), each node in walk[:-1]
+        # is departed once per cycle; otherwise dwell occurs at internal nodes walk[1:-1]
+        # plus the two endpoints.
+        cycle_nodes = walk[:-1] if walk[0] is walk[-1] else walk
+        dwell_time = 0.0
+        for nd in cycle_nodes:
+            if nd in end_stops_set:
+                dwell_time += self.end_stop_duration
+            elif nd not in detour_set:
+                dwell_time += self.intermediate_stop_duration
+
+        return drive_time + dwell_time
 
     @property
     def turns_number(self):
         """
-            Returns the possible number of turns during the simulation period
+            Returns the number of full cycles required to cover the simulation duration
         """
-        return int(self.net.duration / self.turnaround_time) + 1
+        tp = self.turnaround_time
+        if tp <= 0 or not math.isfinite(tp):
+            return 1
+        effective_duration = max(0.0, float(self.net.duration) - min(0.0, float(self.schedule_shift)))
+        return max(1, int(effective_duration / tp) + 1)
 
     @property
     def nodes_reversed(self):
         """
-            Returns the list of the line stops (their codes) in the reversed order
+            Returns the list of the line nodes in reverse order
         """
-        nds = []
-        for i in range(len(self.nodes) - 1, -1, -1):
-            nds.append(self.nodes[i])
-        return nds
+        return list(reversed(self.nodes))
 
-    def define_sequence(self, turns):
+    def define_sequence(self, turns=None):
         """
-            Returns the sequence of nodes passed by vehicles during the simulation period
+            Populates self.nodes_sequence with `turns` full operational cycles
         """
-        nds = []
-        diff = False
+        if turns is None:
+            turns = self.turns_number
+        turns = max(1, int(turns))
 
-        if not self.same_back_direction and self.nodes[0] != self.nodes[-1]:
-            diff = True
-            
-        for _ in range(self.turns_number - 1):
-            if self.same_back_direction:
-                nds.extend(self.nodes_reversed)
-                nds.extend(self.nodes[1:-1])
-            else:
-                if diff:
-                    nds.extend(self.nodes)
-                else:
-                    nds.extend(self.nodes[:-1])
-        if self.same_back_direction:
-            nds.extend(self.nodes_reversed)
+        walk = self._build_cycle_walk()
+        if len(walk) < 2:
+            self.nodes_sequence = walk[:]
+            return
+
+        if walk[0] is walk[-1]:
+            # Closed loop: stitch `turns` full cycles without duplicating boundary nodes
+            nds = walk[:-1] * turns + [walk[-1]]
         else:
-            if not diff:
-                nds.append(self.nodes[-1])
+            # Non-looping one-way trace: vehicle can only traverse once
+            nds = walk[:]
+
         self.nodes_sequence = nds
 
     def define_schedule(self):
         """
-            Defines the line schedule
+            Defines stop arrival/departure schedules for all vehicles on the line.
+            Accumulates exact floating-point travel times across non-stop detour nodes
+            (dijkstra_nodes) and records stop events only at actual stops.
         """
-        interval = round(self.turnaround_time / len(self.vehicles), 0)
+        if not self.vehicles:
+            self.nodes_sequence = []
+            return
+        if self.velocity <= 0:
+            raise ValueError("Line velocity must be positive.")
+
+        tp = self.turnaround_time
+        if not math.isfinite(tp) or tp <= 0:
+            raise ValueError(
+                f"Line {self.name} has non-finite or zero turnaround time ({tp}); "
+                f"check for unrerouted blocked links."
+            )
+
+        interval = max(1.0, float(round(tp / len(self.vehicles), 0)))
         self.define_sequence(self.turns_number)
-        t0 = self.schedule_shift
+
+        if not self.nodes_sequence:
+            return
+
+        end_stops_set = set(self.end_stops)
+        detour_set = set(self.dijkstra_nodes) - end_stops_set
+
+        t0 = float(self.schedule_shift)
         for vhcl in self.vehicles:
-            # defining start parameters of the vehicle's schedule
             vhcl.schedule = []
             vhcl.last_move = None
-            # adding start point to the schedule
-            st = t0
-            vhcl.schedule.append((st, self.nodes_sequence[0]))
-            # time shift for the first stop
-            st -= self.end_stop_duration
-            # calculating the moments of arrivals to the line stops
+
+            exact_st = t0
+            first_node = self.nodes_sequence[0]
+            t_prev = int(round(exact_st))
+            vhcl.schedule.append((t_prev, first_node))
+
             for idx in range(1, len(self.nodes_sequence)):
-                if self.nodes_sequence[idx - 1] in self.end_stops:
-                    st += self.end_stop_duration
-                else:
-                    if self.nodes_sequence[idx -1] not in self.dijkstra_nodes:
-                        st += self.intermediate_stop_duration
-                # print(f'processing link {self.nodes_sequence[idx - 1].code}-{self.nodes_sequence[idx].code}')
-                lnk = self.net.get_link(self.nodes_sequence[idx - 1],
-                                        self.nodes_sequence[idx])
-                st += round(60 * lnk.weight / self.velocity, 0)
-                vhcl.schedule.append((st, self.nodes_sequence[idx]))
-            # time shift for the next vehicle
+                prev_node = self.nodes_sequence[idx - 1]
+                curr_node = self.nodes_sequence[idx]
+
+                # Add dwell/layover time at prev_node for all nodes after initial departure
+                if idx > 1:
+                    if prev_node in end_stops_set:
+                        exact_st += self.end_stop_duration
+                    elif prev_node not in detour_set:
+                        exact_st += self.intermediate_stop_duration
+
+                weight = self._get_step_weight(prev_node, curr_node)
+                if not math.isfinite(weight):
+                    raise ValueError(
+                        f"Line {self.name} traverses blocked or missing link "
+                        f"{prev_node.code} -> {curr_node.code}."
+                    )
+                exact_st += 60.0 * weight / self.velocity
+
+                # Emit schedule event only at actual transit stops (skipping non-stop detour nodes)
+                if curr_node not in detour_set:
+                    t_curr = max(t_prev, int(round(exact_st)))
+                    if (t_curr, curr_node) != vhcl.schedule[-1]:
+                        vhcl.schedule.append((t_curr, curr_node))
+                        t_prev = t_curr
+
             t0 += interval
 
     def add_vehicles(self, vehicles):
         """
             Adds vehicles to run on the line
         """
-        for vehicle in vehicles:
-            vehicle.line = self
-            self.vehicles.append(vehicle)
+        for vhcl in vehicles:
+            vhcl.line = self
+            self.vehicles.append(vhcl)
 
     def contains_node(self, nd):
-        return nd in self.nodes
+        if nd in self.end_stops:
+            return nd in self.nodes
+        return nd in self.nodes and nd not in self.dijkstra_nodes
 
     def run(self):
         """
-            Runs the process of line simulation
+            Runs one simulation step for all vehicles on the line
         """
         for vhcl in self.vehicles:
             vhcl.move()
