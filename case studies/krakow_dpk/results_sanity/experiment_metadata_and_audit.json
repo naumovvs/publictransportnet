@@ -1,0 +1,97 @@
+{
+  "config": {
+    "data_dir": ".",
+    "repo_root": "../..",
+    "output_dir": "results_sanity",
+    "scenarios": {
+      "W0": null,
+      "W2": [
+        764,
+        1520
+      ],
+      "W4": [
+        4908,
+        1652
+      ],
+      "W6": [
+        1617,
+        218
+      ]
+    },
+    "bidirectional_block": false,
+    "window_radius": 1,
+    "max_fallback_radius": 4,
+    "preserve_end_stops": true,
+    "include_no_skip_ablation": true,
+    "vehicle_capacity": 110,
+    "target_headway_min": 15.0,
+    "line_velocity_kmh": 25.0,
+    "intermediate_dwell_min": 1.0,
+    "end_stop_dwell_min": 5.0,
+    "loc_values": [
+      2,
+      10
+    ],
+    "demand_law": 0,
+    "demand_scale": 2.0,
+    "sim_duration_min": 180,
+    "base_early_shift_min": 60.0,
+    "jitter_half_width_min": 15.0,
+    "n_iterations": 2,
+    "master_seed": 20260401,
+    "allow_reverse_corridor_fallback": true,
+    "make_plots": false,
+    "verbose": true
+  },
+  "network_audit": {
+    "physical_nodes": 8355,
+    "physical_links": 18180,
+    "lines_loaded": 34,
+    "reverse_corridor_fallbacks": [],
+    "disconnected_corridor_fallbacks": [],
+    "asymmetric_turnaround_gaps": [],
+    "closing_loop_links_added": [],
+    "transit_stops": 515,
+    "total_links_with_ghosts": 18952,
+    "total_fleet_vehicles": 190
+  },
+  "affected_lines_by_scenario": {
+    "W0": [],
+    "W2": [
+      "100",
+      "109"
+    ],
+    "W2_noskip": [
+      "100",
+      "109"
+    ],
+    "W4": [
+      "110",
+      "163",
+      "193",
+      "501"
+    ],
+    "W4_noskip": [
+      "110",
+      "163",
+      "193",
+      "501"
+    ],
+    "W6": [
+      "142",
+      "163",
+      "172",
+      "193",
+      "442",
+      "501"
+    ],
+    "W6_noskip": [
+      "142",
+      "163",
+      "172",
+      "193",
+      "442",
+      "501"
+    ]
+  }
+}
